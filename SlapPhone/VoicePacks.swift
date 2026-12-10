@@ -20,7 +20,7 @@ struct VoicePack: Identifiable, Hashable {
         return light.randomElement()
     }
 
-    static let all: [VoicePack] = [ouch, sassy, drama, robot, chipmunk, sfxOnly]
+    static let all: [VoicePack] = [ouch, sassy, drama, robot, chipmunk, custom, sfxOnly]
 
     static let ouch = VoicePack(
         id: "ouch", name: "Ouch", emoji: "🤕", pitch: 1.1, rate: 0.55,
@@ -55,6 +55,12 @@ struct VoicePack: Identifiable, Hashable {
         light: ["Eep!", "Ow!", "Hey!", "Yip!"],
         hard: ["OWIE!", "That was mean!", "Ouchie ouchie!"],
         combo: ["I'm telling mom!", "Stop stop stop!", "Waaaah!"]
+    )
+
+    /// Plays the user's own recorded or imported sounds (see CustomSoundStore).
+    static let custom = VoicePack(
+        id: "custom", name: "My sounds", emoji: "🎙️", pitch: 1, rate: 0.5,
+        light: [], hard: [], combo: []
     )
 
     static let sfxOnly = VoicePack(

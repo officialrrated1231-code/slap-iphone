@@ -13,6 +13,8 @@
 		5A1F00000000000000000017 /* SlapDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F00000000000000000016 /* SlapDetector.swift */; };
 		5A1F00000000000000000019 /* SoundEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F00000000000000000018 /* SoundEngine.swift */; };
 		5A1F0000000000000000001B /* VoicePacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F0000000000000000001A /* VoicePacks.swift */; };
+		5A1F00000000000000000032 /* CustomSoundStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F00000000000000000031 /* CustomSoundStore.swift */; };
+		5A1F00000000000000000034 /* CustomSoundsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1F00000000000000000033 /* CustomSoundsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,6 +25,8 @@
 		5A1F00000000000000000018 /* SoundEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundEngine.swift; sourceTree = "<group>"; };
 		5A1F0000000000000000001A /* VoicePacks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoicePacks.swift; sourceTree = "<group>"; };
 		5A1F00000000000000000005 /* SlapPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SlapPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A1F00000000000000000031 /* CustomSoundStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomSoundStore.swift; sourceTree = "<group>"; };
+		5A1F00000000000000000033 /* CustomSoundsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomSoundsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -61,6 +65,8 @@
 				5A1F00000000000000000016 /* SlapDetector.swift */,
 				5A1F00000000000000000018 /* SoundEngine.swift */,
 				5A1F0000000000000000001A /* VoicePacks.swift */,
+				5A1F00000000000000000033 /* CustomSoundsView.swift */,
+				5A1F00000000000000000031 /* CustomSoundStore.swift */,
 			);
 			path = SlapPhone;
 			sourceTree = "<group>";
@@ -139,6 +145,8 @@
 				5A1F00000000000000000017 /* SlapDetector.swift in Sources */,
 				5A1F00000000000000000019 /* SoundEngine.swift in Sources */,
 				5A1F0000000000000000001B /* VoicePacks.swift in Sources */,
+				5A1F00000000000000000034 /* CustomSoundsView.swift in Sources */,
+				5A1F00000000000000000032 /* CustomSoundStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -193,6 +201,7 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SlapPhone;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SlapPhone uses the microphone to record your own slap sounds.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SlapPhone uses motion data to feel when you slap your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -219,6 +228,7 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SlapPhone;
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SlapPhone uses the microphone to record your own slap sounds.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SlapPhone uses motion data to feel when you slap your phone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

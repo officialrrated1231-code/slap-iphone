@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -23,10 +24,12 @@ final class SlapController: ObservableObject {
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: "enabled"); updateRunning() } }
 
     let detector = SlapDetector()
+    let customSounds = CustomSoundStore()
     private let sound = SoundEngine()
     private let haptic = UIImpactFeedbackGenerator(style: .heavy)
     private var lastSlapAt = Date.distantPast
     private var recoverTask: Task<Void, Never>?
+    private var cancellables = Set<AnyCancellable>()
 
     var pack: VoicePack { VoicePack.all.first { $0.id == packID } ?? .ouch }
 
@@ -45,6 +48,11 @@ final class SlapController: ObservableObject {
         enabled = d.bool(forKey: "enabled")
 
         detector.sensitivity = sensitivity
+        customSounds.onRecordingFinished = { [weak self] in self?.updateRunning() }
+        // Re-render screens that show the sound list when it changes.
+        customSounds.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &cancellables)
         detector.onSlap = { [weak self] intensity in
             Task { @MainActor in self?.slap(intensity: intensity) }
         }
@@ -54,7 +62,25 @@ final class SlapController: ObservableObject {
     func appBecameActive(_ active: Bool) {
         // Keep the screen awake while listening; release it otherwise.
         UIApplication.shared.isIdleTimerDisabled = active && enabled
-        if active { updateRunning() } else { detector.stop() }
+        if active { updateRunning() } else {
+            if customSounds.isRecording { customSounds.stopRecording() }
+            detector.stop()
+        }
+    }
+
+    /// Slap detection pauses while recording, so the sound of you
+    /// handling the phone doesn't set it off.
+    func toggleRecording() {
+        if customSounds.isRecording {
+            customSounds.stopRecording()
+        } else {
+            detector.stop()
+            Task {
+                await customSounds.startRecording()
+                // Permission refused or recording failed: resume listening.
+                if !customSounds.isRecording { updateRunning() }
+            }
+        }
     }
 
     func resetStats() {
@@ -78,7 +104,13 @@ final class SlapController: ObservableObject {
             haptic.prepare()
         }
         if slapSound { sound.playSlap(intensity: intensity) }
-        if let line = pack.line(intensity: intensity, combo: combo) {
+        if pack.id == VoicePack.custom.id {
+            if let played = customSounds.playRandom(intensity: intensity) {
+                lastLine = played.name
+            } else {
+                lastLine = "Add your own sounds in Settings → My sounds"
+            }
+        } else if let line = pack.line(intensity: intensity, combo: combo) {
             lastLine = line
             sound.say(line, pack: pack, intensity: intensity)
         } else {
@@ -107,7 +139,7 @@ final class SlapController: ObservableObject {
     }
 
     private func updateRunning() {
-        if enabled {
+        if enabled && !customSounds.isRecording {
             detector.start()
             haptic.prepare()
         } else {

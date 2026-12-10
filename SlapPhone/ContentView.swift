@@ -158,6 +158,11 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                    NavigationLink {
+                        CustomSoundsView(store: c.customSounds)
+                    } label: {
+                        Label("My sounds (\(c.customSounds.sounds.count))", systemImage: "waveform")
+                    }
                 }
 
                 Section("Effects") {

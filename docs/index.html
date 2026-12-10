@@ -57,6 +57,11 @@
   .pack[aria-checked=true]::after { content: "✓"; color: var(--accent); font-weight: 700; }
   .link { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 600; }
   .danger { color: var(--hot); }
+  .snd span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mini { background: none; border: 0; color: var(--accent); font-size: 18px; min-width: 40px; min-height: 40px; border-radius: 10px; }
+  .mini:active { background: rgba(255,255,255,.08); }
+  .note { font-size: 13px; color: var(--muted); margin: 8px 4px 0; }
+  .rec { color: var(--hot) !important; }
   #hapticSwitch { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
 </style>
 </head>
@@ -102,6 +107,14 @@
     </div>
     <h3>Voice</h3>
     <div class="group" id="packs"></div>
+    <h3>My sounds</h3>
+    <div class="group" id="soundList"></div>
+    <div class="group" style="margin-top:10px">
+      <div class="row"><button class="link" id="recBtn">🎙️ Record a sound</button><small id="recTime"></small></div>
+      <div class="row"><button class="link" id="importBtn">📂 Import audio file</button></div>
+    </div>
+    <p class="note" id="soundNote">Recordings stop after 5 seconds. Pick “🎙️ My sounds” above to use them.</p>
+    <input type="file" id="fileIn" accept="audio/*" multiple hidden>
     <h3>Effects</h3>
     <div class="group">
       <label class="row">Slap sound <input type="checkbox" id="optSfx"></label>
@@ -139,6 +152,7 @@ const PACKS = [
     light: ["Eep!", "Ow!", "Hey!", "Yip!"],
     hard: ["OWIE!", "That was mean!", "Ouchie ouchie!"],
     combo: ["I'm telling mom!", "Stop stop stop!", "Waaaah!"] },
+  { id: "custom", name: "My sounds", emoji: "🎙️", pitch: 1, rate: 1, light: [], hard: [], combo: [] },
   { id: "sfx", name: "SFX only", emoji: "👋", pitch: 1, rate: 1, light: [], hard: [], combo: [] },
 ];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -212,6 +226,139 @@ function buzz(intensity) {
   try { $("hapticLabel").click(); } catch {}   // iOS Safari 18+ switch-toggle haptic
 }
 
+// ---------- Custom sounds (kept in IndexedDB, on this device only) ----------
+const NOTE = "Recordings stop after 5 seconds. Pick “🎙️ My sounds” above to use them.";
+const MAX_REC = 5;
+let sounds = [];             // { id, name, blob, created, buffer }
+let customSrc = null, lastCustomId = null, recording = false, recorder = null, recTimer = 0, noteTimer = 0;
+
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("slapphone", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("sounds", { keyPath: "id" });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function dbDo(mode, fn) {
+  const d = await openDB();
+  return new Promise((res, rej) => {
+    const tx = d.transaction("sounds", mode), req = fn(tx.objectStore("sounds"));
+    tx.oncomplete = () => res(req && req.result);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+const decode = async (blob) => ctx.decodeAudioData(await blob.arrayBuffer());
+const stored = (s) => ({ id: s.id, name: s.name, blob: s.blob, created: s.created });
+
+async function loadSounds() {
+  let rows = [];
+  try { rows = (await dbDo("readonly", (st) => st.getAll())) || []; } catch {}
+  rows.sort((a, b) => a.created - b.created);
+  sounds = [];
+  for (const r of rows) { try { sounds.push({ ...r, buffer: await decode(r.blob) }); } catch {} }
+  renderSounds();
+}
+async function addSound(blob, name) {
+  let buffer;
+  try { buffer = await decode(blob); }
+  catch { flashNote(`Couldn't add “${name}”: it isn't audio this browser can play.`); return; }
+  const s = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, blob, created: Date.now(), buffer };
+  sounds.push(s); renderSounds();
+  try { await dbDo("readwrite", (st) => st.put(stored(s))); }
+  catch { flashNote("Added, but couldn't save it for next time (private browsing or storage full)."); }
+}
+async function removeSound(id) {
+  sounds = sounds.filter((s) => s.id !== id); renderSounds();
+  try { await dbDo("readwrite", (st) => st.delete(id)); } catch {}
+}
+async function renameSound(id) {
+  const s = sounds.find((x) => x.id === id);
+  const n = s && prompt("Rename sound", s.name);
+  if (!n || !n.trim()) return;
+  s.name = n.trim().slice(0, 60); renderSounds();
+  try { await dbDo("readwrite", (st) => st.put(stored(s))); } catch {}
+}
+function playBuffer(s, vol) {
+  if (!ctx) return;
+  if (ctx.state !== "running") ctx.resume();
+  try { customSrc && customSrc.stop(); } catch {}   // a new slap cuts off the previous sound
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = s.buffer; g.gain.value = vol;
+  src.connect(g).connect(ctx.destination); src.start();
+  customSrc = src;
+}
+function playCustom(intensity) {
+  if (!sounds.length) return null;
+  const pool = sounds.length > 1 ? sounds.filter((s) => s.id !== lastCustomId) : sounds;
+  const s = pick(pool); lastCustomId = s.id;
+  playBuffer(s, 0.6 + 0.4 * intensity);
+  return s;
+}
+function miniBtn(text, label, fn) {
+  const b = document.createElement("button");
+  b.className = "mini"; b.textContent = text; b.setAttribute("aria-label", label); b.onclick = fn;
+  return b;
+}
+function renderSounds() {
+  const list = $("soundList"); list.textContent = "";
+  if (!sounds.length) { list.innerHTML = '<div class="row"><small>No sounds yet.</small></div>'; return; }
+  for (const s of sounds) {
+    const row = document.createElement("div"); row.className = "row snd";
+    const name = document.createElement("span"); name.textContent = s.name;
+    row.append(
+      miniBtn("▶", `Play ${s.name}`, () => playBuffer(s, 1)), name,
+      miniBtn("✎", `Rename ${s.name}`, () => renameSound(s.id)),
+      miniBtn("✕", `Delete ${s.name}`, () => { if (confirm(`Delete “${s.name}”?`)) removeSound(s.id); }));
+    list.appendChild(row);
+  }
+}
+function flashNote(msg) {
+  const n = $("soundNote"); n.textContent = msg; n.classList.add("rec");
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { n.textContent = NOTE; n.classList.remove("rec"); }, 6000);
+}
+
+$("importBtn").onclick = () => $("fileIn").click();
+$("fileIn").addEventListener("change", async (e) => {
+  for (const f of [...e.target.files]) await addSound(f, f.name.replace(/\.[^.]+$/, "") || "Sound");
+  e.target.value = "";
+});
+
+// Recording pauses slap detection, so handling the phone doesn't trigger it.
+$("recBtn").onclick = async () => {
+  if (recorder) { recorder.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { flashNote("This browser can't record. Import a file instead."); return; }
+  let stream;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "play-and-record";
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    flashNote("Microphone access was blocked. Allow it for this site in Safari (aA menu → Website Settings), or import a file.");
+    return;
+  }
+  const chunks = [], t0 = performance.now(), rec = new MediaRecorder(stream);
+  recorder = rec; recording = true;
+  rec.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+  rec.onstop = async () => {
+    clearInterval(recTimer);
+    stream.getTracks().forEach((t) => t.stop());
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    recorder = null; recording = false; prev = null;
+    $("recBtn").textContent = "🎙️ Record a sound"; $("recBtn").classList.remove("rec"); $("recTime").textContent = "";
+    const nums = sounds.map((s) => +(/^Recording (\d+)$/.exec(s.name) || [])[1] || 0);
+    if (chunks.length) await addSound(new Blob(chunks, { type: rec.mimeType || chunks[0].type }), `Recording ${Math.max(0, ...nums) + 1}`);
+  };
+  rec.start();
+  $("recBtn").textContent = "⏹ Stop recording"; $("recBtn").classList.add("rec");
+  recTimer = setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    $("recTime").textContent = t.toFixed(1) + " s";
+    if (t >= MAX_REC && rec.state === "recording") rec.stop();
+  }, 100);
+};
+
 // ---------- Slap handling ----------
 let combo = 0, lastSlapAt = 0, recoverTimer = 0, lastIntensity = 0, hurt = false;
 function faceFor() {
@@ -229,8 +376,14 @@ function slap(intensity) {
   buzz(intensity);
   if (S.sfx) playSlap(intensity);
   const p = pack();
-  const line = combo >= 5 && p.combo.length ? pick(p.combo) : intensity > 0.55 && p.hard.length ? pick(p.hard) : p.light.length ? pick(p.light) : null;
-  if (line) say(line, intensity);
+  let line = null;
+  if (p.id === "custom") {
+    const played = playCustom(intensity);
+    line = played ? played.name : "Add your own sounds in ⚙︎ → My sounds";
+  } else {
+    line = combo >= 5 && p.combo.length ? pick(p.combo) : intensity > 0.55 && p.hard.length ? pick(p.hard) : p.light.length ? pick(p.light) : null;
+    if (line) say(line, intensity);
+  }
   $("line").textContent = line || pick(["*SMACK*", "*THWACK*", "*SLAP*"]);
 
   // Visuals: flash, shake, face.
@@ -259,6 +412,7 @@ function render() {
 let prev = null, lastTrigger = -Infinity, meterPeak = 0;
 const COOLDOWN = 350;
 function onMotion(e) {
+  if (recording) { prev = null; return; }
   const a = e.acceleration && e.acceleration.x !== null ? e.acceleration : e.accelerationIncludingGravity;
   if (!a || a.x === null) return;
   const cur = { x: a.x / 9.81, y: a.y / 9.81, z: a.z / 9.81 };
@@ -301,6 +455,8 @@ $("start").addEventListener("click", async () => {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     ctx.resume();
     slapBuffers = [0, 1, 2, 3].map(makeSlap);
+    loadSounds();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // ask Safari to keep saved sounds
     if ("speechSynthesis" in window) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } // unlock speech
     window.addEventListener("devicemotion", onMotion);
     started = true;
@@ -326,6 +482,7 @@ function buildSettings() {
     b.onclick = () => { S.pack = p.id; save(); buildSettings(); render(); if (p.light.length) say(pick(p.light), 0.4); };
     row.appendChild(b); $("packs").appendChild(row);
   });
+  renderSounds();
 }
 $("sens").addEventListener("input", (e) => { S.sens = +e.target.value; save(); $("sensText").textContent = `Triggers at ${threshold().toFixed(1)} g of jolt`; });
 $("optSfx").addEventListener("change", (e) => { S.sfx = e.target.checked; save(); });

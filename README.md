@@ -25,9 +25,12 @@ There are two versions with the same features:
 **https://officialrrated1231-code.github.io/slap-iphone/** in **Safari**.
 That link goes live once GitHub Pages is switched on (see [Publishing](#publishing)).
 
-- Tap **Start**, then **Allow** when Safari asks for motion access.
-- For an app icon that opens full screen, tap **Share → Add to Home Screen**.
-  Adding it is also what keeps your custom sounds safe long term (see below).
+- **Install it like an app:** tap **Share → Add to Home Screen**, the same
+  way as the Budget app. The start screen reminds you until you do. Once
+  installed, SlapPhone opens full screen from its own icon, works offline
+  (a service worker keeps a copy on the phone), and Safari keeps your custom
+  sounds safe. *Settings → Install on iPhone* shows whether it's installed.
+- Tap **Start**, then **Allow** when it asks for motion access.
 
 **Native app.** See [Building the native app](#building-the-native-app).
 

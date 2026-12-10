@@ -126,10 +126,10 @@
     <div class="group" id="soundList"></div>
     <div class="group" style="margin-top:10px">
       <div class="row"><button class="link" id="recBtn">🎙️ Record a sound</button><small id="recTime"></small></div>
-      <div class="row"><button class="link" id="importBtn">📂 Import audio file</button></div>
+      <div class="row"><button class="link" id="importBtn">📂 Import MP3 or audio file</button></div>
     </div>
-    <p class="note" id="soundNote">Recordings stop after 5 seconds. Pick “🎙️ My sounds” above to use them.</p>
-    <input type="file" id="fileIn" accept="audio/*" multiple hidden>
+    <p class="note" id="soundNote">Import MP3, M4A, WAV or AIFF from Files. Long tracks keep their first 8 seconds; recordings stop after 5. Pick “🎙️ My sounds” above to use them.</p>
+    <input type="file" id="fileIn" accept=".mp3,audio/mpeg,audio/mp3,.m4a,audio/mp4,audio/x-m4a,.aac,audio/aac,.wav,audio/wav,audio/x-wav,.aif,.aiff,audio/aiff,.caf,audio/*" multiple hidden>
     <h3>Effects</h3>
     <div class="group">
       <label class="row">Slap sound <input type="checkbox" id="optSfx"></label>
@@ -252,8 +252,10 @@ function buzz(intensity) {
 }
 
 // ---------- Custom sounds (kept in IndexedDB, on this device only) ----------
-const NOTE = "Recordings stop after 5 seconds. Pick “🎙️ My sounds” above to use them.";
+const NOTE = "Import MP3, M4A, WAV or AIFF from Files. Long tracks keep their first 8 seconds; recordings stop after 5. Pick “🎙️ My sounds” above to use them.";
 const MAX_REC = 5;
+const MAX_CLIP = 8;                       // seconds kept from a long MP3 or song
+const MAX_FILE = 60 * 1024 * 1024;        // refuse huge files before decoding
 let sounds = [];             // { id, name, blob, created, buffer }
 let customSrc = null, lastCustomId = null, recording = false, recorder = null, recTimer = 0, noteTimer = 0;
 
@@ -284,12 +286,42 @@ async function loadSounds() {
   for (const r of rows) { try { sounds.push({ ...r, buffer: await decode(r.blob) }); } catch {} }
   renderSounds();
 }
+// Keeps the first `seconds` of a decoded track (mixed to mono, with a short
+// fade-out) and re-encodes it as a small WAV, so a whole song isn't kept in
+// memory or storage.
+function trimToWav(buf, seconds) {
+  const sr = buf.sampleRate, n = Math.min(buf.length, Math.floor(seconds * sr));
+  const fade = Math.min(n, Math.floor(0.15 * sr)), mono = new Float32Array(n);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels;
+  }
+  for (let i = 0; i < fade; i++) mono[n - 1 - i] *= i / fade;
+  const out = ctx.createBuffer(1, n, sr);
+  out.copyToChannel(mono, 0);
+  const bytes = new ArrayBuffer(44 + n * 2), v = new DataView(bytes);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, mono[i])) * 0x7fff, true);
+  return { buffer: out, blob: new Blob([bytes], { type: "audio/wav" }) };
+}
+
 async function addSound(blob, name) {
+  if (blob.size > MAX_FILE) { flashNote(`“${name}” is too big (over 60 MB). Try a shorter clip.`); return; }
   let buffer;
   try { buffer = await decode(blob); }
   catch { flashNote(`Couldn't add “${name}”: it isn't audio this browser can play.`); return; }
+  let trimmed = false;
+  if (buffer.duration > MAX_CLIP + 0.5) {
+    ({ buffer, blob } = trimToWav(buffer, MAX_CLIP));
+    trimmed = true;
+  }
   const s = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, blob, created: Date.now(), buffer };
   sounds.push(s); renderSounds();
+  if (trimmed) flashNote(`Added “${name}”, trimmed to its first ${MAX_CLIP} seconds.`, false);
   try { await dbDo("readwrite", (st) => st.put(stored(s))); }
   catch { flashNote("Added, but couldn't save it for next time (private browsing or storage full)."); }
 }
@@ -338,8 +370,8 @@ function renderSounds() {
     list.appendChild(row);
   }
 }
-function flashNote(msg) {
-  const n = $("soundNote"); n.textContent = msg; n.classList.add("rec");
+function flashNote(msg, isError = true) {
+  const n = $("soundNote"); n.textContent = msg; n.classList.toggle("rec", isError);
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => { n.textContent = NOTE; n.classList.remove("rec"); }, 6000);
 }

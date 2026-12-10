@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION when you change any app file.
-const VERSION = 'slap-v1';
+const VERSION = 'slap-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

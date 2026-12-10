@@ -85,9 +85,16 @@ the native app, tap **Settings → My sounds**. Then:
   its own after 5 seconds, or tap **Stop recording** sooner. Slap detection
   pauses while you record, so handling the phone won't set it off.
   Recordings are named *Recording 1*, *Recording 2*, and so on.
-- **📂 Import audio file.** Pick MP3, M4A, WAV, AIFF or CAF files from the Files
-  app, iCloud Drive or your downloads. You can pick several at once. Anything
-  that isn't playable audio is rejected with a message.
+- **📂 Import MP3 or audio file.** Pick **MP3**, M4A, WAV, AIFF or CAF files from
+  the Files app, iCloud Drive or your downloads. You can pick several at once.
+  Anything that isn't playable audio is rejected with a message.
+  - **Long tracks are fine.** A whole MP3 song keeps only its first 8 seconds,
+    with a short fade at the end. The web version stores just that clip, so a
+    song doesn't fill your phone's storage; the app stops it after 8 seconds.
+  - **Getting an MP3 onto your iPhone:** save it to the Files app first, for
+    example from an email or message attachment (*Save to Files*), AirDrop, or
+    iCloud Drive. Songs bought or streamed in Apple Music or Spotify are
+    copy-protected and can't be imported.
 
 **Use them.** Select **🎙️ My sounds** as the voice. In the native app you can
 also tap **Use my sounds for slaps**. Each slap then plays one of your sounds

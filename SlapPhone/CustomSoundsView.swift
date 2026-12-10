@@ -23,11 +23,11 @@ struct CustomSoundsView: View {
                 .foregroundStyle(store.isRecording ? Color.red : Color.accentColor)
 
                 Button { importing = true } label: {
-                    Label("Import audio file", systemImage: "square.and.arrow.down")
+                    Label("Import MP3 or audio file", systemImage: "square.and.arrow.down")
                 }
                 .disabled(store.isRecording)
             } footer: {
-                Text("Recordings stop after \(Int(CustomSoundStore.maxRecordingSeconds)) seconds. Imports take any audio iOS can play: MP3, M4A, WAV, AIFF or CAF. Slap detection pauses while you record.")
+                Text("Import MP3, M4A, WAV, AIFF or CAF files from the Files app. Long tracks play their first \(Int(CustomSoundStore.maxPlaySeconds)) seconds. Recordings stop after \(Int(CustomSoundStore.maxRecordingSeconds)) seconds, and slap detection pauses while you record.")
             }
 
             Section("My sounds") {
@@ -68,7 +68,7 @@ struct CustomSoundsView: View {
             }
         }
         .navigationTitle("My sounds")
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.mp3, .mpeg4Audio, .wav, .aiff, .audio], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { store.importFiles(urls) }
         }
         .alert("Rename sound", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {

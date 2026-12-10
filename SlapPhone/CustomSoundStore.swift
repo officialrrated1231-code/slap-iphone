@@ -17,6 +17,8 @@ final class CustomSoundStore: NSObject, ObservableObject, AVAudioRecorderDelegat
     @Published var errorMessage: String?
 
     static let maxRecordingSeconds: TimeInterval = 5
+    /// Long imports (whole MP3 songs) are cut off after this, with a short fade.
+    static let maxPlaySeconds: TimeInterval = 8
 
     /// Called when a recording ends, so slap detection can resume.
     var onRecordingFinished: (@MainActor () -> Void)?
@@ -26,6 +28,7 @@ final class CustomSoundStore: NSObject, ObservableObject, AVAudioRecorderDelegat
     private var timer: Timer?
     private var player: AVAudioPlayer?
     private var lastPlayed: URL?
+    private var cutoff: DispatchWorkItem?
 
     override init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -76,7 +79,7 @@ final class CustomSoundStore: NSObject, ObservableObject, AVAudioRecorderDelegat
     }
 
     func delete(_ sound: CustomSound) {
-        if player?.url == sound.url { player?.stop() }
+        if player?.url == sound.url { cutoff?.cancel(); player?.stop() }
         try? FileManager.default.removeItem(at: sound.url)
         reload()
     }
@@ -93,6 +96,7 @@ final class CustomSoundStore: NSObject, ObservableObject, AVAudioRecorderDelegat
     }
 
     func play(_ sound: CustomSound, volume: Float = 1) {
+        cutoff?.cancel()
         player?.stop()   // a new slap cuts off the previous sound
         guard let p = try? AVAudioPlayer(contentsOf: sound.url) else { return }
         p.volume = volume
@@ -100,6 +104,16 @@ final class CustomSoundStore: NSObject, ObservableObject, AVAudioRecorderDelegat
         p.play()
         player = p
         lastPlayed = sound.url
+
+        // Fade out and stop long tracks after maxPlaySeconds.
+        let fade: TimeInterval = 0.15
+        guard p.duration > Self.maxPlaySeconds + fade else { return }
+        let item = DispatchWorkItem { [weak p] in
+            p?.setVolume(0, fadeDuration: fade)
+            DispatchQueue.main.asyncAfter(deadline: .now() + fade) { p?.stop() }
+        }
+        cutoff = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.maxPlaySeconds - fade, execute: item)
     }
 
     // MARK: - Recording
